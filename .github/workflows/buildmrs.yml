@@ -34,7 +34,7 @@ jobs:
           echo "TAG_NAME=$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: 1. 下载 Mihomo 内核
         env:
@@ -61,10 +61,8 @@ jobs:
           curl -fsSL --retry 3 --retry-delay 2 -o publish/adrules.mrs \
             "https://raw.githubusercontent.com/Cats-Team/AdRules/main/adrules-mihomo.mrs"
 
-      # 转换规则：删掉 # 开头的行（以及空行），剩下的每一行就是一个域名，
-      # 加 +. 前缀写成 clash ruleset 的 payload 列表。
-      # 生成的 YAML 全部保留在 dist/yaml/ 里，不删、不回读、不覆盖。
-      - name: 3. 生成 YAML（保留）并转换为 MRS
+      # 转换【域名】规则
+      - name: 3. 生成 Domain YAML 并转换为 MRS
         run: |
           set -euo pipefail
           mkdir -p dist/yaml publish raw
@@ -84,7 +82,7 @@ jobs:
             yml="dist/yaml/${name}.yaml"
 
             echo "=================================================="
-            echo "==> ${name}"
+            echo "==> [Domain] ${name}"
             echo "    源: ${url}"
             curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 "${url}" -o "${src}"
 
@@ -104,18 +102,56 @@ jobs:
             echo "    原始 ${src_lines} 行 -> 生成 ${kept} 条规则"
             [ "${kept}" -gt 0 ] || { echo "::error::${name} 没有解析出任何域名"; exit 1; }
 
-            echo "    ---- ${yml} 前 12 行 ----"
-            head -n 12 "${yml}" | sed 's/^/    /'
-            echo "    ---- ${yml} 后 3 行 ----"
-            tail -n 3 "${yml}" | sed 's/^/    /'
-            echo "    ------------------------------------------"
-
             ./mihomo convert-ruleset domain yaml "${yml}" "publish/${name}.mrs"
             [ -s "publish/${name}.mrs" ] || { echo "::error::publish/${name}.mrs 生成失败"; exit 1; }
             echo "    OK publish/${name}.mrs  $(stat -c %s "publish/${name}.mrs") 字节"
           done
 
-      # 只做信息性检查：文件非空 + 打印前 16 字节，不做任何魔数断言、不阻断构建
+      # 转换【IPCIDR】规则（新增）
+      - name: 3.1 生成 IPCIDR YAML 并转换为 MRS
+        run: |
+          set -euo pipefail
+          mkdir -p dist/yaml publish raw
+
+          ip_lists=(
+            "hagezi-tif-ip|https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/ips/tif.txt"
+          )
+
+          for item in "${ip_lists[@]}"; do
+            name="${item%%|*}"
+            url="${item#*|}"
+            src="raw/${name}.txt"
+            yml="dist/yaml/${name}.yaml"
+
+            echo "=================================================="
+            echo "==> [IPCIDR] ${name}"
+            echo "    源: ${url}"
+            curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 "${url}" -o "${src}"
+
+            echo "payload:" > "${yml}"
+            # IP 规则去除注释与空行，单引号包裹即可，不能加 '+.'
+            sed -e '1s/^\xef\xbb\xbf//' \
+                -e 's/\r$//' \
+                -e 's/^[[:space:]]*//' \
+                -e 's/[[:space:]]*$//' \
+                "${src}" \
+              | grep -v '^#' \
+              | grep -v '^$' \
+              | sed "s|^|  - '|; s|\$|'|" \
+              >> "${yml}"
+
+            src_lines=$(wc -l < "${src}")
+            kept=$(($(wc -l < "${yml}") - 1))
+            echo "    原始 ${src_lines} 行 -> 生成 ${kept} 条规则"
+            [ "${kept}" -gt 0 ] || { echo "::error::${name} 没有解析出任何 IP 规则"; exit 1; }
+
+            # 注意这里使用的是 ipcidr
+            ./mihomo convert-ruleset ipcidr yaml "${yml}" "publish/${name}.mrs"
+            [ -s "publish/${name}.mrs" ] || { echo "::error::publish/${name}.mrs 生成失败"; exit 1; }
+            echo "    OK publish/${name}.mrs  $(stat -c %s "publish/${name}.mrs") 字节"
+          done
+
+      # 只做信息性检查：文件非空 + 打印前 16 字节
       - name: 4. 列出产物
         run: |
           set -euo pipefail
@@ -137,10 +173,10 @@ jobs:
 
           rm -f mihomo
 
-      # 中间产物 YAML 和最终 MRS 都上传，可下载后逐行比对
+      # 中间产物 YAML 和最终 MRS 都上传
       - name: 5. 上传产物（含中间 YAML）
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
           name: mrs-build-${{ env.TAG_NAME }}
           path: |
