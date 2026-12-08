@@ -68,7 +68,7 @@ jobs:
 
           lists=(
             "hagezi-tif|https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/tif-onlydomains.txt"
-            "hagezi-pro|https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro.plus-onlydomains.txt"
+            "hagezi-pro|https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/pro-onlydomains.txt"
             "hagezi-win|https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/native.winoffice-onlydomains.txt"
             "hagezi-gambling|https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/gambling-onlydomains.txt"
             "hagezi-dga|https://cdn.jsdelivr.net/gh/hagezi/nrd@latest/domains/dga30.txt"
